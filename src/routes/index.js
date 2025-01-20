@@ -1,9 +1,9 @@
-const express = require('express');
-const router = express.Router();
-const { body, param } = require('express-validator');
+import { Router } from 'express';
+const router = Router();
+import { body, param } from 'express-validator';
 
-const ticketController = require('../controllers/ticketController');
-const validate = require('../middleware/validate');
+import { bookTicket, cancelTicket, getBookedTickets, getAvailableTickets } from '../controllers/ticketController.js';
+import validate from '../middleware/validate';
 
 // Booking Route with Input Validation
 router.post('/tickets/book',
@@ -39,7 +39,7 @@ router.post('/tickets/book',
       .isIn(['Male', 'Female', 'Other']).withMessage('Child gender must be Male, Female, or Other.'),
   ],
   validate,
-  ticketController.bookTicket
+  bookTicket
 );
 
 // Cancellation Route with Input Validation
@@ -50,11 +50,11 @@ router.post('/tickets/cancel/:ticketId',
       .isUUID().withMessage('Ticket ID must be a valid UUID.'),
   ],
   validate,
-  ticketController.cancelTicket
+  cancelTicket
 );
 
 // Other routes remain the same
-router.get('/tickets/booked', ticketController.getBookedTickets);
-router.get('/tickets/available', ticketController.getAvailableTickets);
+router.get('/tickets/booked', getBookedTickets);
+router.get('/tickets/available', getAvailableTickets);
 
-module.exports = router;
+export default router;
