@@ -1,18 +1,18 @@
-import { transaction as _transaction } from '../models/index.js';
-import Passenger, { create, findByPk } from '../models/Passenger.js';
-import { count, create as _create, findByPk as _findByPk, findOne, findAll } from '../models/Ticket.js';
-import { findOne as _findOne, findByPk as __findByPk } from '../models/Berth.js';
+import sequelize from '../models/index.js';
+import Passenger from '../models/Passenger.js';
+import Ticket from '../models/Ticket.js';
+import Berth from '../models/Berth.js';
 
 export async function bookTicket(data) {
-  const transaction = await _transaction();
+  const transaction = await sequelize.transaction();
   try {
     // Validate input
     if (!data.name || !data.age || !data.gender) {
       throw new Error('Name, age, and gender are required.');
     }
 
-    // Create passenger
-    const passenger = await create({
+    // Passenger.create passenger
+    const passenger = await Passenger.create({
       name: data.name,
       age: data.age,
       gender: data.gender,
@@ -24,9 +24,9 @@ export async function bookTicket(data) {
     let berthNumber = null;
 
     // Check availability
-    const confirmedCount = await count({ where: { status: 'CONFIRMED' }, transaction });
-    const racCount = await count({ where: { status: 'RAC' }, transaction });
-    const waitingCount = await count({ where: { status: 'WAITING' }, transaction });
+    const confirmedCount = await Ticket.count({ where: { status: 'CONFIRMED' }, transaction });
+    const racCount = await Ticket.count({ where: { status: 'RAC' }, transaction });
+    const waitingCount = await Ticket.count({ where: { status: 'WAITING' }, transaction });
 
     if (confirmedCount < 63) {
       status = 'CONFIRMED';
@@ -43,8 +43,8 @@ export async function bookTicket(data) {
       throw new Error('No tickets available.');
     }
 
-    // Create ticket
-    const ticket = await _create({
+    // Passenger.create ticket
+    const ticket = await Ticket.create({
       passenger_id: passenger.id,
       status: status,
       berth_type: berthType,
@@ -72,7 +72,7 @@ async function allocateBerth(passenger, transaction) {
   // Priority for lower berths
   if (passenger.age >= 60) {
     // Try to allocate a lower berth
-    berth = await _findOne({
+    berth = await Berth.findOne({
       where: { is_available: true, berth_type: 'LOWER' },
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -81,7 +81,7 @@ async function allocateBerth(passenger, transaction) {
 
   if (!berth && passenger.gender === 'Female' && passenger.hasChild) {
     // Try to allocate a lower berth
-    berth = await _findOne({
+    berth = await Berth.findOne({
       where: { is_available: true, berth_type: 'LOWER' },
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -90,7 +90,7 @@ async function allocateBerth(passenger, transaction) {
 
   // Fallback to any available berth
   if (!berth) {
-    berth = await _findOne({
+    berth = await Berth.findOne({
       where: { is_available: true },
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -102,15 +102,15 @@ async function allocateBerth(passenger, transaction) {
   }
 
   // Mark berth as allocated
-  await berth.update({ is_available: false, allocated_to: passenger.id }, { transaction });
+  await berth.update({ is_available: false}, { transaction });
 
   return berth;
 }
 
 export async function cancelTicket(ticketId) {
-  const transaction = await _transaction();
+  const transaction = await sequelize.transaction();
   try {
-    const ticket = await _findByPk(ticketId, { transaction });
+    const ticket = await Ticket.findByPk(ticketId, { transaction });
 
     if (!ticket) {
       throw new Error('Ticket not found.');
@@ -119,7 +119,7 @@ export async function cancelTicket(ticketId) {
     if (ticket.status === 'CONFIRMED') {
       // Free the berth
       if (ticket.berth_number) {
-        const berth = await __findByPk(ticket.berth_number, { transaction, lock: transaction.LOCK.UPDATE });
+        const berth = await Berth.findByPk(ticket.berth_number, { transaction, lock: transaction.LOCK.UPDATE });
         await berth.update({ is_available: true, allocated_to: null }, { transaction });
       }
     }
@@ -139,21 +139,21 @@ export async function cancelTicket(ticketId) {
 
 async function updateAllocations(transaction) {
   // Move RAC to confirmed if possible
-  const confirmedCount = await count({ where: { status: 'CONFIRMED' }, transaction });
+  const confirmedCount = await Ticket.count({ where: { status: 'CONFIRMED' }, transaction });
   if (confirmedCount < 63) {
-    const racTicket = await findOne({ where: { status: 'RAC' }, order: [['created_at', 'ASC']], transaction });
+    const racTicket = await Ticket.findOne({ where: { status: 'RAC' }, order: [['created_at', 'ASC']], transaction });
     if (racTicket) {
       // Allocate berth
-      const passenger = await findByPk(racTicket.passenger_id, { transaction });
+      const passenger = await Passenger.findByPk(racTicket.passenger_id, { transaction });
       const berth = await allocateBerth(passenger, transaction);
       await racTicket.update({ status: 'CONFIRMED', berth_type: berth.berth_type, berth_number: berth.id }, { transaction });
     }
   }
 
   // Move waiting to RAC if possible
-  const racCount = await count({ where: { status: 'RAC' }, transaction });
+  const racCount = await Ticket.count({ where: { status: 'RAC' }, transaction });
   if (racCount < 18) {
-    const waitingTicket = await findOne({ where: { status: 'WAITING' }, order: [['created_at', 'ASC']], transaction });
+    const waitingTicket = await Ticket.findOne({ where: { status: 'WAITING' }, order: [['created_at', 'ASC']], transaction });
     if (waitingTicket) {
       await waitingTicket.update({ status: 'RAC' }, { transaction });
     }
@@ -161,7 +161,7 @@ async function updateAllocations(transaction) {
 }
 
 export async function getBookedTickets() {
-  const tickets = await findAll({
+  const tickets = await Ticket.findAll({
     where: {},
     include: [{ model: Passenger }],
   });
@@ -170,9 +170,9 @@ export async function getBookedTickets() {
 }
 
 export async function getAvailableTickets() {
-  const confirmedCount = await count({ where: { status: 'CONFIRMED' } });
-  const racCount = await count({ where: { status: 'RAC' } });
-  const waitingCount = await count({ where: { status: 'WAITING' } });
+  const confirmedCount = await Ticket.count({ where: { status: 'CONFIRMED' } });
+  const racCount = await Ticket.count({ where: { status: 'RAC' } });
+  const waitingCount = await Ticket.count({ where: { status: 'WAITING' } });
 
   return {
     confirmedAvailable: 63 - confirmedCount,

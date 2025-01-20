@@ -3,7 +3,7 @@ const router = Router();
 import { body, param } from 'express-validator';
 
 import { bookTicket, cancelTicket, getBookedTickets, getAvailableTickets } from '../controllers/ticketController.js';
-import validate from '../middleware/validate';
+import validate from '../middleware/validate.js';
 
 // Booking Route with Input Validation
 router.post('/tickets/book',
