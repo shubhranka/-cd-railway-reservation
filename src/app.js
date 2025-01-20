@@ -1,10 +1,51 @@
-require('dotenv').config();
-const express = require('express');
-const bodyParser = require('body-parser');
+// require('dotenv').config();
+
+import 'dotenv/config'
+import express from 'express';
+import pkg from 'body-parser';
+import sequelize from './models/index.js';
+import Passenger from './models/Passenger.js';
+import Ticket from './models/Ticket.js';
+import Berth from './models/Berth.js';
+const { json } = pkg;
+
+(async () => {
+  try {
+    await sequelize.authenticate();
+    console.log('Database connected.');
+
+    await sequelize.sync({ alter: true });
+    console.log('Models synchronized.');
+
+    // Pre-populate Berths if not already populated
+    const berthCount = await Berth.count()
+    if (berthCount === 0) {
+      // Initialize berths based on constraints
+      const berths = [];
+      for (let i = 1; i <= 63; i++) {
+        berths.push({
+          berth_type: getBerthType(i),
+          is_available: true,
+        });
+      }
+      await Berth.bulkCreate(berths);
+      console.log('Berths initialized.');
+    }
+  } catch (error) {
+    console.error('Unable to connect to the database:', error);
+  }
+})();
+
+function getBerthType(berthNumber) {
+  // Logic to determine berth type based on number
+  // For simplicity, rotating through types
+  const types = ['LOWER', 'MIDDLE', 'UPPER', 'LOWER', 'MIDDLE', 'UPPER', 'SIDE LOWER', 'SIDE UPPER'];
+  return types[(berthNumber - 1) % types.length];
+}
 
 const app = express();
 
-app.use(bodyParser.json());
+app.use(json());
 
 const PORT = process.env.PORT || 3000;
 

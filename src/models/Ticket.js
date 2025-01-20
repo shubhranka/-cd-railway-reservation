@@ -1,8 +1,8 @@
 import { DataTypes } from 'sequelize';
-import { define } from './index';
-import Passenger from './Passenger';
+import sequelize from './index.js';
+import Passenger from './Passenger.js';
 
-const Ticket = define('Ticket', {
+const Ticket = sequelize.define('Ticket', {
   id: {
     type: DataTypes.UUID,
     primaryKey: true,

@@ -1,8 +1,8 @@
 import { DataTypes } from 'sequelize';
-import { define } from './index';
-import Ticket from './Ticket';
+import sequelize from './index.js';
+import Ticket from './Ticket.js';
 
-const Berth = define('Berth', {
+const Berth = sequelize.define('Berth', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
