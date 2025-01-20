@@ -1,0 +1,31 @@
+import { DataTypes } from 'sequelize';
+import sequelize from './index';
+
+const Passenger = sequelize.define('Passenger', {
+  id: {
+    type: DataTypes.UUID,
+    primaryKey: true,
+    defaultValue: DataTypes.UUIDV4,
+  },
+  name: {
+    type: DataTypes.STRING,
+    allowNull: false,
+  },
+  age: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+  },
+  gender: {
+    type: DataTypes.ENUM('Male', 'Female', 'Other'),
+    allowNull: false,
+  },
+  is_child: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+  },
+}, {
+  tableName: 'passengers',
+  timestamps: true,
+});
+
+export default Passenger;
