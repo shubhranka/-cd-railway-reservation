@@ -9,7 +9,7 @@ const Ticket = sequelize.define('Ticket', {
     defaultValue: DataTypes.UUIDV4,
   },
   status: {
-    type: DataTypes.ENUM('CONFIRMED', 'RAC', 'WAITING'),
+    type: DataTypes.ENUM('CONFIRMED', 'RAC', 'WAITING', 'CHILD'),
     allowNull: false,
   },
   berth_type: {

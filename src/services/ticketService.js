@@ -60,6 +60,47 @@ export async function bookTicket(data) {
     // if (berth)
     //   await berthNumber.update({ allocated_to: ticket.id }, { transaction });
 
+    // Handle child passengers
+    let childTickets = [];
+    if (data.hasChild && Array.isArray(data.childDetails)) {
+      for (const child of data.childDetails) {
+        const { name: childName, age: childAge, gender: childGender } = child;
+        if (!childName || childAge == null || !childGender) {
+          throw new Error('Child name, age, and gender are required.');
+        }
+        if (childAge >= 5) {
+          throw new Error('Child age must be under 5.');
+        }
+
+        // Create child passenger record linked to the parent
+        const childPassenger = await Passenger.create({
+          name: childName,
+          age: childAge,
+          gender: childGender,
+          is_child: true,
+          parent_id: passenger.id,
+        }, { transaction });
+
+        // Create ticket for the child passenger without berth allocation
+        const childTicket = await Ticket.create({
+          passenger_id: childPassenger.id,
+          status: 'CHILD', // Custom status indicating no berth allocation
+          berth_type: null,
+          berth_number: null,
+        }, { transaction });
+
+        childTickets.push({
+          ticketId: childTicket.id,
+          passengerId: childPassenger.id,
+          name: childPassenger.name,
+          age: childPassenger.age,
+          gender: childPassenger.gender,
+        });
+      }
+    } else if (data.hasChild) {
+      throw new Error('Child details are required when hasChild is true. Please provide child details array');
+    }
+
     await transaction.commit();
 
     return {
@@ -67,6 +108,7 @@ export async function bookTicket(data) {
       status: ticket.status,
       berthType: ticket.berth_type,
       berthNumber: ticket.berth_number,
+      childTickets
     };
   } catch (error) {
     await transaction.rollback();

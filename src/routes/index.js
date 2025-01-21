@@ -20,11 +20,17 @@ router.post('/tickets/book',
       .isIn(['Male', 'Female', 'Other']).withMessage('Gender must be Male, Female, or Other.'),
     body('hasChild')
       .optional()
-      .isBoolean().withMessage('hasChild must be a boolean value.'),
+      .isBoolean().withMessage('hasChild must be a boolean value.')
+      .custom((value, { req }) => {
+        if (value && (!req.body.childDetails || !Array.isArray(req.body.childDetails) || req.body.childDetails.length === 0)) {
+          throw new Error('childDetails must be provided when hasChild is true.');
+        }
+        return true;
+      }),
     body('childDetails')
       .optional()
       .isArray().withMessage('childDetails must be an array.'),
-    // Validate child details if provided
+    // Validate each child in childDetails
     body('childDetails.*.name')
       .if(body('childDetails').exists())
       .notEmpty().withMessage('Child name is required.')
@@ -32,7 +38,7 @@ router.post('/tickets/book',
     body('childDetails.*.age')
       .if(body('childDetails').exists())
       .notEmpty().withMessage('Child age is required.')
-      .isInt({ min: 0, max: 5 }).withMessage('Child age must be between 0 and 5.'),
+      .isInt({ min: 0, max: 4 }).withMessage('Child age must be under 5.'),
     body('childDetails.*.gender')
       .if(body('childDetails').exists())
       .notEmpty().withMessage('Child gender is required.')

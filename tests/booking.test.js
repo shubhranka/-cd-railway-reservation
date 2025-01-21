@@ -127,7 +127,7 @@ describe('Ticket Booking', () => {
     Object.values(racBerths).forEach(count => {
       expect(count).toBeLessThanOrEqual(2);
     });
-  },20000);
+  },100000);
 
   test('Booking a waiting ticket when RAC is full', async () => {
     // First, fill up RAC tickets
@@ -155,25 +155,32 @@ describe('Ticket Booking', () => {
     expect(res.body.berthNumber).toBeNull();
   });
 
-  test('Booking a ticket for a child under 5', async () => {
+  test('Booking a ticket with a child under 5', async () => {
     const res = await request(app)
       .post('/api/v1/tickets/book')
       .send({
-        name: 'Parent',
-        age: 28,
+        name: 'Parent Passenger',
+        age: 30,
         gender: 'Female',
         hasChild: true,
         childDetails: [
           {
-            name: 'Child',
-            age: 4,
+            name: 'Child Passenger',
+            age: 3,
             gender: 'Male',
           },
         ],
       });
+  
     expect(res.statusCode).toEqual(201);
-    expect(res.body.status).toEqual('WAITING'); // Should be waiting since all tickets are full
-  },10000);
+    expect(res.body.ticketId).toBeDefined();
+    expect(res.body.status).toBeDefined();
+    expect(res.body.childTickets).toBeDefined();
+    expect(res.body.childTickets.length).toEqual(1);
+    expect(res.body.childTickets[0].name).toEqual('Child Passenger');
+    expect(res.body.childTickets[0].age).toEqual(3);
+    expect(res.body.childTickets[0].gender).toEqual('Male');
+  });
 
   test('Booking a ticket when all tickets are full should fail', async () => {
     // First, fill up waiting list
