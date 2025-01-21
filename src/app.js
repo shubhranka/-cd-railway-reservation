@@ -4,8 +4,6 @@ import 'dotenv/config'
 import express from 'express';
 import pkg from 'body-parser';
 import sequelize from './models/index.js';
-import Passenger from './models/Passenger.js';
-import Ticket from './models/Ticket.js';
 import Berth from './models/Berth.js';
 import routes from './routes/index.js';
 const { json } = pkg;
@@ -68,10 +66,19 @@ const app = express();
 app.use(json());
 app.use('/api/v1', routes);
 
-const PORT = process.env.PORT;
+let server;
 
-const server = app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if(process.env.NODE_ENV === 'test') {
+  server = app.listen(() => {
+    console.log('Server running on port 0');
+  });
+}else{
+  const PORT = process.env.PORT;
+  
+  server = app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
 
 export default server;
