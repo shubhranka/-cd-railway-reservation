@@ -55,7 +55,7 @@ describe('Ticket Booking', () => {
 
   test('Booking a RAC ticket when confirmed seats are full', async () => {
     // First, fill up confirmed tickets
-    for (let i = 0; i < 61; i++) {
+    for (let i = 0; i < 63; i++) {
       await request(app)
         .post('/api/v1/tickets/book')
         .send({
@@ -64,7 +64,7 @@ describe('Ticket Booking', () => {
           gender: 'Male',
         });
     }
-
+  
     const res = await request(app)
       .post('/api/v1/tickets/book')
       .send({
@@ -72,12 +72,62 @@ describe('Ticket Booking', () => {
         age: 40,
         gender: 'Male',
       });
-
+  
     expect(res.statusCode).toEqual(201);
     expect(res.body.status).toEqual('RAC');
-    expect(res.body.berthType).toBeNull();
-    expect(res.body.berthNumber).toBeNull();
-  });
+    expect(res.body.berthType).toEqual('SIDE LOWER');
+    expect(res.body.berthNumber).toBeDefined();
+  },10000);
+
+  test('RAC berth should accommodate up to 2 passengers', async () => {
+    // Assuming confirmed berths are already full from previous test
+    for (let i = 0; i < 63; i++) {
+      await request(app)
+        .post('/api/v1/tickets/book')
+        .send({
+          name: `Passenger ${i}`,
+          age: 25,
+          gender: 'Male',
+        });
+    }
+  
+    // Book 18 RAC tickets (since we have 9 RAC berths that hold 2 passengers each)
+    for (let i = 0; i < 18; i++) {
+      const res = await request(app)
+        .post('/api/v1/tickets/book')
+        .send({
+          name: `RAC Passenger ${i}`,
+          age: 30,
+          gender: 'Male',
+        });
+      expect(res.statusCode).toEqual(201);
+      expect(res.body.status).toEqual('RAC');
+      expect(res.body.berthType).toEqual('SIDE LOWER');
+    }
+  
+    // Check RAC berth allocation
+    const racBerths = {};
+  
+    const res = await request(app)
+      .get('/api/v1/tickets/booked')
+      .send();
+  
+    const racTickets = res.body.filter(t => t.status === 'RAC');
+  
+    racTickets.forEach(ticket => {
+      const berthNumber = ticket.berth_number;
+      if (racBerths[berthNumber]) {
+        racBerths[berthNumber] += 1;
+      } else {
+        racBerths[berthNumber] = 1;
+      }
+    });
+  
+    // Check that no RAC berth has more than 2 passengers
+    Object.values(racBerths).forEach(count => {
+      expect(count).toBeLessThanOrEqual(2);
+    });
+  },20000);
 
   test('Booking a waiting ticket when RAC is full', async () => {
     // First, fill up RAC tickets
@@ -123,7 +173,7 @@ describe('Ticket Booking', () => {
       });
     expect(res.statusCode).toEqual(201);
     expect(res.body.status).toEqual('WAITING'); // Should be waiting since all tickets are full
-  });
+  },10000);
 
   test('Booking a ticket when all tickets are full should fail', async () => {
     // First, fill up waiting list

@@ -39,6 +39,16 @@ export async function populateBerth(){
       berths.push({
         berth_type: getBerthType(i),
         is_available: true,
+        id: i
+      });
+    }
+    for(let i = 1; i <= 9; i++) {
+      berths.push({
+        berth_type: 'SIDE LOWER',
+        is_available: true,
+        rac_berth: true,
+        rac_status: 0,
+        id: i+63
       });
     }
     await Berth.bulkCreate(berths);

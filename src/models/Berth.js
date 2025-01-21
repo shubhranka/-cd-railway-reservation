@@ -16,6 +16,16 @@ const Berth = sequelize.define('Berth', {
     type: DataTypes.BOOLEAN,
     defaultValue: true,
   },
+  rac_berth: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    // Indicates if this berth is a RAC berth
+  },
+  rac_status: {
+    type: DataTypes.INTEGER,
+    defaultValue: 0,
+    // Indicates the number of RAC passengers allocated to this berth (0, 1, or 2)
+  },
 }, {
   tableName: 'berths',
   timestamps: true,

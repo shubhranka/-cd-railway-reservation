@@ -2,6 +2,7 @@ import sequelize from '../models/index.js';
 import Passenger from '../models/Passenger.js';
 import Ticket from '../models/Ticket.js';
 import Berth from '../models/Berth.js';
+import { Op } from 'sequelize';
 
 export async function bookTicket(data) {
   const transaction = await sequelize.transaction();
@@ -17,11 +18,13 @@ export async function bookTicket(data) {
       age: data.age,
       gender: data.gender,
       is_child: data.age < 5,
+      hasChild: data.hasChild || false,
     }, { transaction });
 
     let status = 'WAITING';
     let berthType = null;
     let berthNumber = null;
+    let berth;
 
     // Check availability
     const confirmedCount = await Ticket.count({ where: { status: 'CONFIRMED' }, transaction });
@@ -31,12 +34,15 @@ export async function bookTicket(data) {
     if (confirmedCount < 63) {
       status = 'CONFIRMED';
       // Allocate berth
-      const berth = await allocateBerth(passenger, transaction);
+      berth = await allocateBerth(passenger, transaction);
       berthType = berth.berth_type;
       berthNumber = berth.id;
     } else if (racCount < 18) {
       status = 'RAC';
       // No berth allocation, but might need to allocate side-lower slot
+      berth = await allocateBerth(passenger, transaction, true);
+      berthType = berth.berth_type;
+      berthNumber = berth.id;
     } else if (waitingCount < 10) {
       status = 'WAITING';
     } else {
@@ -50,6 +56,9 @@ export async function bookTicket(data) {
       berth_type: berthType,
       berth_number: berthNumber,
     }, { transaction });
+
+    // if (berth)
+    //   await berthNumber.update({ allocated_to: ticket.id }, { transaction });
 
     await transaction.commit();
 
@@ -65,46 +74,74 @@ export async function bookTicket(data) {
   }
 }
 
-async function allocateBerth(passenger, transaction) {
-  // Logic to allocate berth based on priority
+async function allocateBerth(passenger, transaction, isRAC = false) {
   let berth = null;
 
-  // Priority for lower berths
-  if (passenger.age >= 60) {
-    // Try to allocate a lower berth
+  if (isRAC) {
+    // Allocate RAC berth (Side Lower with available RAC slot)
     berth = await Berth.findOne({
-      where: { is_available: true, berth_type: 'LOWER' },
+      where: {
+        berth_type: 'SIDE LOWER',
+        rac_berth: true,
+        rac_status: { [Op.lt]: 2 }, // Less than 2 RAC passengers
+      },
+      order: [['id', 'ASC']],
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+
+    if (!berth) {
+      throw new Error('No RAC berths available.');
+    }
+
+    // Increase RAC occupancy
+    await berth.increment('rac_status', { by: 1, transaction });
+
+    return berth;
+  } else {
+    // Confirmed berth allocation
+    // Existing logic for allocating confirmed berths based on priorities
+
+    // Priority for lower berths
+    if (passenger.age >= 60) {
+      // Try to allocate a lower berth
+      berth = await Berth.findOne({
+        where: { is_available: true, berth_type: 'LOWER' },
+        order: [['id', 'ASC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+    }
+
+    if (!berth && passenger.gender === 'Female' && passenger.hasChild) {
+      // Try to allocate a lower berth
+      berth = await Berth.findOne({
+        where: { is_available: true, berth_type: 'LOWER' },
+        order: [['id', 'ASC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+    }
+
+    // Fallback to any available berth
+    if (!berth) {
+      berth = await Berth.findOne({
+        where: { is_available: true,rac_berth: false },
+        order: [['id', 'ASC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+    }
+
+    if (!berth) {
+      throw new Error('No berths available.');
+    }
+
+    // Mark berth as allocated
+    await berth.update({ is_available: false }, { transaction });
+
+    return berth;
   }
-
-  if (!berth && passenger.gender === 'Female' && passenger.hasChild) {
-    // Try to allocate a lower berth
-    berth = await Berth.findOne({
-      where: { is_available: true, berth_type: 'LOWER' },
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
-  }
-
-  // Fallback to any available berth
-  if (!berth) {
-    berth = await Berth.findOne({
-      where: { is_available: true },
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
-  }
-
-  if (!berth) {
-    throw new Error('No berths available.');
-  }
-
-  // Mark berth as allocated
-  await berth.update({ is_available: false}, { transaction });
-
-  return berth;
 }
 
 export async function cancelTicket(ticketId) {
@@ -120,7 +157,13 @@ export async function cancelTicket(ticketId) {
       // Free the berth
       if (ticket.berth_number) {
         const berth = await Berth.findByPk(ticket.berth_number, { transaction, lock: transaction.LOCK.UPDATE });
-        await berth.update({ is_available: true, allocated_to: null }, { transaction });
+        await berth.update({ is_available: true }, { transaction });
+      }
+    } else if (ticket.status === 'RAC') {
+      // Decrement rac_status for the allocated berth
+      if (ticket.berth_number) {
+        const berth = await Berth.findByPk(ticket.berth_number, { transaction, lock: transaction.LOCK.UPDATE });
+        await berth.decrement('rac_status', { by: 1, transaction });
       }
     }
 
@@ -143,7 +186,13 @@ async function updateAllocations(transaction) {
   if (confirmedCount < 63) {
     const racTicket = await Ticket.findOne({ where: { status: 'RAC' }, order: [['created_at', 'ASC']], transaction });
     if (racTicket) {
-      // Allocate berth
+      // Free up RAC berth
+      if (racTicket.berth_number) {
+        const racBerth = await Berth.findByPk(racTicket.berth_number, { transaction, lock: transaction.LOCK.UPDATE });
+        await racBerth.decrement('rac_status', { by: 1, transaction });
+      }
+
+      // Allocate confirmed berth
       const passenger = await Passenger.findByPk(racTicket.passenger_id, { transaction });
       const berth = await allocateBerth(passenger, transaction);
       await racTicket.update({ status: 'CONFIRMED', berth_type: berth.berth_type, berth_number: berth.id }, { transaction });
@@ -155,7 +204,10 @@ async function updateAllocations(transaction) {
   if (racCount < 18) {
     const waitingTicket = await Ticket.findOne({ where: { status: 'WAITING' }, order: [['created_at', 'ASC']], transaction });
     if (waitingTicket) {
-      await waitingTicket.update({ status: 'RAC' }, { transaction });
+      // Allocate RAC berth
+      const passenger = await Passenger.findByPk(waitingTicket.passenger_id, { transaction });
+      const berth = await allocateBerth(passenger, transaction, true);
+      await waitingTicket.update({ status: 'RAC', berth_type: berth.berth_type, berth_number: berth.id }, { transaction });
     }
   }
 }

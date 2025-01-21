@@ -23,9 +23,20 @@ const Passenger = sequelize.define('Passenger', {
     type: DataTypes.BOOLEAN,
     defaultValue: false,
   },
+  hasChild: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+  },
+  parent_id: {
+    type: DataTypes.UUID,
+    allowNull: true,
+  },
 }, {
   tableName: 'passengers',
   timestamps: true,
 });
+
+Passenger.belongsTo(Passenger, { as: 'Parent', foreignKey: 'parent_id' });
+Passenger.hasMany(Passenger, { as: 'Children', foreignKey: 'parent_id' });
 
 export default Passenger;
